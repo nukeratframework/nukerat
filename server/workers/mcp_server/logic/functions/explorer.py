@@ -1,12 +1,41 @@
 from logic.core import server
 from logic import team_http
 
+
+def tree_for_path(payload, path):
+    # Restricts the cached folder tree to the requested path
+    folders = payload.get("folders")
+
+    if not isinstance(folders, list) or not folders:
+        return payload
+
+    parts = [part for part in str(path or "/").replace("\\", "/").split("/") if part]
+
+    if not parts:
+        return payload
+
+    node = folders[0]
+
+    for part in parts:
+        if not isinstance(node, dict) or part not in node:
+            return {**payload, "folders": [], "path": "/" + "/".join(parts)}
+        node = node[part]
+
+    if not isinstance(node, dict):
+        return {**payload, "folders": [], "path": "/" + "/".join(parts)}
+
+    return {**payload, "folders": [node], "path": "/" + "/".join(parts)}
+
 @server.tool(
     name="nukerat_explorer_list",
-    description="Lists folders on an implant path via POST /api/explorer/.",
+    description=(
+        "Lists a folder on an implant via POST /api/explorer/. Refreshes the "
+        "given path on the implant by default and returns only that subtree "
+        "from the cached folder tree."
+    ),
     annotations={"readOnlyHint": True, "destructiveHint": False, "openWorldHint": True},
 )
-def nukerat_explorer_list(host_tag, path="/", auto_refresh=False):
+def nukerat_explorer_list(host_tag, path="/", auto_refresh=True):
     # Browses remote directories without downloading file contents
     tag = team_http.validate_host_tag(host_tag)
     folder_path = str(path or "/").strip() or "/"
@@ -14,7 +43,7 @@ def nukerat_explorer_list(host_tag, path="/", auto_refresh=False):
         "host": tag,
         "path": folder_path,
         "getContent": False,
-        "autoRefresh": bool(auto_refresh),
+        "autoRefresh": team_http.to_bool(auto_refresh, True),
     }
     payload = team_http.team_request("POST", "/api/explorer/", body=body)
     status = str(payload.get("status", "")).strip().lower()
@@ -26,7 +55,7 @@ def nukerat_explorer_list(host_tag, path="/", auto_refresh=False):
     if status and status != "success":
         raise RuntimeError(f"unexpected explorer list status: {status}")
 
-    return team_http.format_team_response(payload)
+    return team_http.format_team_response(tree_for_path(payload, folder_path))
 
 @server.tool(
     name="nukerat_explorer_download_file",

@@ -14,7 +14,7 @@ def nukerat_list_sessions(mode="default", long_polling=True):
     if value not in allowed:
         raise ValueError(f"mode must be one of: {', '.join(allowed)}")
 
-    poll = bool(long_polling)
+    poll = team_http.to_bool(long_polling, True)
     params = {"mode": value, "long_polling": poll}
     payload = team_http.team_request("GET", "/api/sessions/", params=params)
     status = str(payload.get("status", "")).strip().lower()

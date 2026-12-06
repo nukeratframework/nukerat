@@ -174,7 +174,7 @@ def nukerat_terminal_download(
             name = remote.replace("\\", "/").split("/")[-1] or "download"
             local = f"/tmp/{name}"
 
-        cmd = f"download {remote} {local}"
+        cmd = f"download -f {remote} -o {local}"
         cmd = team_http.validate_command(cmd)
         transfer_id = str(download_id or "").strip() or f"mcp-{uuid.uuid4().hex[:12]}"
         file_label = local.replace("\\", "/").split("/")[-1] or "download"

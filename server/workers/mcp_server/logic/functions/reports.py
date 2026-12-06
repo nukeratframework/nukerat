@@ -47,7 +47,7 @@ def build_create_report_body(
 
     text = str(description or "").strip()
     tags = parse_report_host_tags(host_tags)
-    flag = bool(hide_credentials)
+    flag = team_http.to_bool(hide_credentials)
     return {
         "name": title,
         "description": text,

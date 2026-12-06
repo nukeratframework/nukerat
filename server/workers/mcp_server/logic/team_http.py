@@ -40,6 +40,27 @@ def redact_payload(text):
             cleaned = cleaned[:start] + ' "<redacted>"' + cleaned[end:]
     return cleaned
 
+def to_bool(value, default=False):
+    # Accepts booleans and the string forms MCP clients send for them
+    if value is None:
+        return default
+
+    if isinstance(value, bool):
+        return value
+
+    if isinstance(value, (int, float)):
+        return value != 0
+
+    text = str(value).strip().lower()
+
+    if text in ("1", "true", "yes", "on"):
+        return True
+
+    if text in ("0", "false", "no", "off", ""):
+        return False
+
+    return default
+
 def validate_host_tag(tag):
     # Normalizes and validates a session tag before any implant action
     value = str(tag or "").strip()

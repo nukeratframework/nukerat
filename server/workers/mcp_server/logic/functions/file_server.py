@@ -3,7 +3,7 @@ from logic.core import server
 from logic import team_http
 
 def read_local_file_bytes(local_path):
-    # Reads bytes from the operator workstation for file_server upload tools
+    # Reads bytes from the MCP worker filesystem (the server container in HTTP mode)
     if isinstance(local_path, (bytes, bytearray)):
         raw = bytes(local_path).decode(errors="surrogateescape").strip()
     else:
@@ -66,8 +66,10 @@ def nukerat_file_server_download(listener_tag, file_name):
 @server.tool(
     name="nukerat_file_server_upload",
     description=(
-        "Uploads a local file to a file-server listener via "
-        "POST /api/file_server/{tag}/files/{file_name} with a raw byte body."
+        "Uploads a file from the MCP worker filesystem to a file-server listener "
+        "via POST /api/file_server/{tag}/files/{file_name} with a raw byte body. "
+        "local_path is resolved on the machine running the MCP worker "
+        "(the team-server container when MCP runs over HTTP)."
     ),
     annotations={"readOnlyHint": False, "destructiveHint": False, "openWorldHint": False},
 )
