@@ -177,12 +177,43 @@ const splitPrefixed = (cmd: string, prefix: string | null) => {
 
 const isPrefixMeta = (s: string) => /^prefix(\s|$)/i.test(s.trim());
 
-export const getAutocomplete = (input: string, prefix: string | null = null): string | null => {
+export type AutocompleteResult = {
+  completed: string;
+  matches: string[];
+  total: number;
+} | null;
+
+const longestCommonPrefix = (strings: string[]): string => {
+  if (!strings.length) return '';
+  let prefix = strings[0];
+  for (let i = 1; i < strings.length; i++) {
+    while (!strings[i].startsWith(prefix)) prefix = prefix.slice(0, -1);
+    if (!prefix) break;
+  }
+  return prefix;
+};
+
+const getMatchesForInput = (input: string, prefix: string | null): string[] | null => {
   const full = prefix ? `${prefix} ${input}` : input;
-  const match = COMMAND_LIST.find((cmd) => cmd.startsWith(full));
-  if (!match || (!input && !prefix)) return null;
-  const rest = prefix ? match.slice(prefix.length + 1) : match;
-  return rest ? `${rest} ` : null;
+  if (!full) return null;
+  const lower = full.toLowerCase();
+  const matches = COMMAND_LIST.filter((cmd) => cmd.toLowerCase().startsWith(lower));
+  return matches.length > 1 ? matches : null;
+};
+
+export const getAutocomplete = (input: string, prefix: string | null = null): AutocompleteResult => {
+  const full = prefix ? `${prefix} ${input}` : input;
+  if (!full) return null;
+  const lower = full.toLowerCase();
+  const matches = COMMAND_LIST.filter((cmd) => cmd.toLowerCase().startsWith(lower));
+  if (!matches.length) return null;
+  const lcp = longestCommonPrefix(matches);
+  const completed = prefix ? lcp.slice(prefix.length + 1) : lcp;
+  return {
+    completed: matches.length === 1 ? `${completed} ` : completed,
+    matches,
+    total: matches.length,
+  };
 };
 
 // content-view --------------------------------------------
@@ -273,6 +304,7 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
   const [session, setSession] = useState('');
   const [isConfirming, setIsConfirming] = useState(false);
   const [confirmingCommand, setConfirmingCommand] = useState('');
+  const [suggestions, setSuggestions] = useState<string[] | null>(null);
   const [isSearch, setIsSearch] = useState(false);
   const [searchMatchIndex, setSearchMatchIndex] = useState(-1);
   const [commandPrefix, setCommandPrefix] = useState<string | null>(null);
@@ -406,6 +438,7 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
   };
 
   const runCommand = async (cmd: string) => {
+    setSuggestions(null);
     setHistory([...history, cmd]);
     abortControllerRef.current?.abort();
     const controller = new AbortController();
@@ -495,10 +528,10 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
   };
 
   const terminalKeyStateRef = useRef({
-    input, isConfirming, isSearch, isLoading, historyIndex, commandHistory, commandPrefix,
+    input, isConfirming, isSearch, isLoading, historyIndex, commandHistory, commandPrefix, suggestions,
   });
   terminalKeyStateRef.current = {
-    input, isConfirming, isSearch, isLoading, historyIndex, commandHistory, commandPrefix,
+    input, isConfirming, isSearch, isLoading, historyIndex, commandHistory, commandPrefix, suggestions,
   };
 
   const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
@@ -508,6 +541,7 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
       const lead = `${prefix} `;
       if (value.startsWith(lead)) value = value.slice(lead.length);
     }
+    setSuggestions(value.trim() ? getMatchesForInput(value, prefix) : null);
     setInput(value);
   }, []);
 
@@ -533,6 +567,7 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
       historyIndex: histIdx,
       commandHistory: cmdHist,
       commandPrefix: activePrefix,
+      suggestions: activeSuggestions,
     } = terminalKeyStateRef.current;
 
     const isCtrlC = e.ctrlKey && e.key.toLowerCase() === 'c';
@@ -553,6 +588,7 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
     }
     if (e.key === 'Escape') {
       e.preventDefault();
+      if (activeSuggestions) { setSuggestions(null); return; }
       if (searching) exitSearchRef.current();
       else if (confirming) handleCtrlCRef.current();
       else if (activePrefix) clearCommandPrefixRef.current();
@@ -586,8 +622,13 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
       if (!hasSelection) { e.preventDefault(); handleCtrlCRef.current(); }
     } else if (e.key === 'Tab') {
       e.preventDefault();
-      const suggestion = getAutocomplete(currentInput, activePrefix);
-      if (suggestion) setInput(suggestion);
+      const result = getAutocomplete(currentInput, activePrefix);
+      if (!result) return;
+      const { completed, matches, total } = result;
+      setInput(completed);
+      if (total === 1) { setSuggestions(null); return; }
+      if (completed !== currentInput) { setSuggestions(null); return; }
+      setSuggestions(matches);
     } else if (isEnter) {
       if (!currentInput.trim()) {
         if (!confirming && !activePrefix) handleEmptyEnterRef.current();
@@ -680,7 +721,7 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
   return {
     hostUnavailable, input, output, session, isLoading, isConfirming, confirmingCommand,
     isSearch, searchMatchIndex, matchOccurrences, activeOccurrenceInItem, commandPrefix,
-    contentFontSize, terminalRootRef,
+    suggestions, contentFontSize, terminalRootRef,
     inputRef, cancelLoading, clearCommandPrefix,
     handleChange, handleKeyDown, sendInput, handleContainerClick, handleContainerMouseDown
   };

@@ -1,4 +1,4 @@
-import { memo, type RefObject } from 'react';
+import { memo, useRef, useEffect, type RefObject } from 'react';
 import { MdOutlineCancel } from 'react-icons/md';
 import { useTerminal } from './components/logic';
 import TerminalOutput from './components/content-view';
@@ -6,6 +6,75 @@ import type { Session } from "@/api/sessions";
 import { SendHorizontal } from 'lucide-react';
 import type { IDockviewPanelProps } from 'dockview';
 import { TerminalDockviewShell } from './components/rigth-click-menu';
+
+const SUGGESTIONS_MAX_VISIBLE = 18;
+
+const SuggestionsPopup = memo(function SuggestionsPopup({
+  suggestions,
+  onSelect,
+}: {
+  suggestions: string[] | null;
+  onSelect: (cmd: string) => void;
+}) {
+  const listRef = useRef<HTMLDivElement>(null);
+
+  if (!suggestions || !suggestions.length) return null;
+
+  const visible = suggestions.slice(0, SUGGESTIONS_MAX_VISIBLE);
+  const hasMore = suggestions.length > SUGGESTIONS_MAX_VISIBLE;
+
+  const maxLen = Math.max(...visible.map((s) => s.length));
+  const colWidth = `${maxLen + 2}ch`;
+
+  return (
+    <div
+      ref={listRef}
+      className="overflow-y-auto"
+      style={{
+        position: 'absolute',
+        bottom: '100%',
+        left: 0,
+        right: 0,
+        maxHeight: '10rem',
+        borderTop: '1px solid #2a2a2a',
+        backgroundColor: '#171717',
+        padding: '4px 6px',
+        zIndex: 10,
+      }}
+    >
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: `repeat(auto-fill, minmax(${colWidth}, 1fr))`,
+          gap: 0,
+        }}
+      >
+        {visible.map((cmd) => (
+          <div key={cmd} style={{ overflow: 'hidden', lineHeight: '1.6', fontSize: '0.9em' }}>
+            <span
+              onClick={(e) => { e.stopPropagation(); onSelect(cmd); }}
+              style={{
+                color: '#8b949e',
+                cursor: 'pointer',
+                padding: '0 4px',
+                borderRadius: 3,
+              }}
+              onMouseEnter={(e) => { const t = e.target as HTMLElement; t.style.color = '#d4d4d4'; t.style.backgroundColor = '#2a2a2a'; }}
+              onMouseLeave={(e) => { const t = e.target as HTMLElement; t.style.color = '#8b949e'; t.style.backgroundColor = 'transparent'; }}
+            >
+              {cmd}
+            </span>
+          </div>
+        ))}
+      </div>
+      {hasMore && (
+        <div style={{ color: '#484f58', padding: '2px 4px 0', fontSize: '0.9em' }}>
+          +{suggestions.length - SUGGESTIONS_MAX_VISIBLE} more
+        </div>
+      )}
+    </div>
+  );
+});
 
 type TerminalPanelParams = {
   selectedHost?: { host: Session, server: string } | null;
@@ -137,7 +206,7 @@ const TerminalWindow = (props: IDockviewPanelProps<TerminalPanelParams>) => {
   const {
     hostUnavailable, input, output, session, isLoading, isConfirming, confirmingCommand,
     isSearch, searchMatchIndex, matchOccurrences, activeOccurrenceInItem, commandPrefix,
-    contentFontSize, terminalRootRef,
+    suggestions, contentFontSize, terminalRootRef,
     inputRef, cancelLoading, clearCommandPrefix,
     handleChange, handleKeyDown, sendInput, handleContainerClick, handleContainerMouseDown
   } = useTerminal(selectedHost);
@@ -162,7 +231,15 @@ const TerminalWindow = (props: IDockviewPanelProps<TerminalPanelParams>) => {
               activeOccurrenceInItem={activeOccurrenceInItem}
             />
           </div>
-          <TerminalInputBar
+          <div style={{ position: 'relative' }}>
+            <SuggestionsPopup
+              suggestions={suggestions}
+              onSelect={(cmd) => {
+                handleChange({ target: { value: cmd } } as React.ChangeEvent<HTMLInputElement>);
+                inputRef.current?.focus();
+              }}
+            />
+            <TerminalInputBar
             input={input}
             session={session}
             isLoading={isLoading}
@@ -180,6 +257,7 @@ const TerminalWindow = (props: IDockviewPanelProps<TerminalPanelParams>) => {
             onClearPrefix={clearCommandPrefix}
             onSend={sendInput}
           />
+          </div>
         </div>
       </div>
     </TerminalDockviewShell>
