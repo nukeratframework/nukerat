@@ -4,9 +4,27 @@ import {
   endDownloadProgress,
   requestServerDownloadDelete,
 } from '@/components/ui/downloads_activity';
-import { COMMAND_LIST, CONFIRM_COMMANDS } from './values';
+import { COMMAND_LIST as STATIC_COMMAND_LIST, CONFIRM_COMMANDS } from './values';
 import { fileBytesLogic, type DownloadExtras } from './fileBytesLogic';
-import { DataFetch } from '@/api/terminal';
+import { DataFetch, fetchServerCommands } from '@/api/terminal';
+
+let _dynamicCommands: string[] | null = null;
+let _fetchPromise: Promise<void> | null = null;
+
+const loadDynamicCommands = () => {
+  if (_dynamicCommands || _fetchPromise) return;
+  _fetchPromise = fetchServerCommands().then((cmds) => {
+    if (cmds.length > 0) _dynamicCommands = cmds;
+    _fetchPromise = null;
+  });
+};
+
+const CLIENT_COMMANDS = ['clear', 'history', 'session', 'exit'];
+
+const getCommandList = (): string[] => {
+  if (!_dynamicCommands) return STATIC_COMMAND_LIST;
+  return [..._dynamicCommands, ...CLIENT_COMMANDS.filter(c => !_dynamicCommands!.includes(c))];
+};
 import type { Session } from "@/api/sessions";
 import { terminalMenuRuntimeRef } from "@/components/ui/rigth-click-menu.tsx";
 
@@ -197,7 +215,7 @@ const getMatchesForInput = (input: string, prefix: string | null): string[] | nu
   const full = prefix ? `${prefix} ${input}` : input;
   if (!full) return null;
   const lower = full.toLowerCase();
-  const matches = COMMAND_LIST.filter((cmd) => cmd.toLowerCase().startsWith(lower));
+  const matches = getCommandList().filter((cmd) => cmd.toLowerCase().startsWith(lower));
   return matches.length > 1 ? matches : null;
 };
 
@@ -205,7 +223,7 @@ export const getAutocomplete = (input: string, prefix: string | null = null): Au
   const full = prefix ? `${prefix} ${input}` : input;
   if (!full) return null;
   const lower = full.toLowerCase();
-  const matches = COMMAND_LIST.filter((cmd) => cmd.toLowerCase().startsWith(lower));
+  const matches = getCommandList().filter((cmd) => cmd.toLowerCase().startsWith(lower));
   if (!matches.length) return null;
   const lcp = longestCommonPrefix(matches);
   const completed = prefix ? lcp.slice(prefix.length + 1) : lcp;
@@ -313,6 +331,8 @@ export const useTerminal = (selectedHost?: { host: Session, server: string } | n
   const [contentFontSize, setContentFontSize] = useState<number>(TERMINAL_CONTENT_FONT.defaultPx);
   const terminalRootRef = useRef<HTMLDivElement>(null);
   const isTerminalHoveredRef = useRef(false);
+
+  useEffect(() => { loadDynamicCommands(); }, []);
 
   useEffect(() => {
     const el = terminalRootRef.current;

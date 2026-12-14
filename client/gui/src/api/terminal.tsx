@@ -360,3 +360,26 @@ export const DataFetch = async (
     };
   }
 };
+
+export const fetchServerCommands = async (): Promise<string[]> => {
+  try {
+    const servers = await getServers();
+    for (const entry of servers) {
+      const ip = entry.ip?.trim().replace(/\/$/, "");
+      const port = entry.port?.trim();
+      if (!ip || !port || !entry.token) continue;
+      try {
+        const response = await fetch(`${ip}:${port}/api/terminal/commands`, {
+          headers: { ...addBearer(entry) },
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) continue;
+        const data = await response.json();
+        if (data?.status === "success" && Array.isArray(data.commands)) {
+          return data.commands;
+        }
+      } catch { continue; }
+    }
+  } catch {}
+  return [];
+};

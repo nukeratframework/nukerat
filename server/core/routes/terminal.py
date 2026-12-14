@@ -8,9 +8,28 @@ from pydantic import ValidationError
 
 from infra.general.create_log import logger, write_log
 from logic.terminal.core import main_session_commands
+from logic.terminal.mapping import commands, compatibility_list
 from schemas.terminal import TerminalRequest
 
 router = APIRouter()
+
+
+@router.get("/commands")
+async def list_commands(request: Request):
+    try:
+        os_filter = request.query_params.get("os")
+        allowed = set(compatibility_list.get(os_filter, [])) if os_filter else None
+        result = []
+        for key in commands.get("complete_list", {}):
+            if allowed is None or any(key.startswith(a) for a in allowed) or key in allowed:
+                result.append(key)
+        return {"status": "success", "commands": sorted(result)}
+    except Exception as e:
+        write_log(logger, "error", f"Unhandled exception | {request.method} {request.url.path} | {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"status": "failure", "message": "Internal error"},
+        )
 
 
 @router.post("/")
