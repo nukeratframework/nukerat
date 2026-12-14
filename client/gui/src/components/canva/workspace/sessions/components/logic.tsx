@@ -120,11 +120,9 @@ function parseLastActivity(raw?: string): number {
 export const sessionAlive = (h: Session): SessionAlive => {
   const serverElapsed = parseLastActivity(h.last_activity);
   if (serverElapsed === Infinity) return "dead";
-  const sinceFetch = h._fetchedAt ? (Date.now() - h._fetchedAt) / 1000 : 0;
-  const elapsed = serverElapsed + Math.max(sinceFetch, 0);
   const delay = Math.max(h.delay ?? 5, 1);
-  if (elapsed <= delay * 3) return "active";
-  if (elapsed <= delay * 10) return "late";
+  if (serverElapsed <= delay * 3) return "active";
+  if (serverElapsed <= delay * 10) return "late";
   return "dead";
 };
 

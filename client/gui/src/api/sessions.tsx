@@ -25,7 +25,6 @@ export interface Session {
   host_port?: string;
   implant_config: string;
   _server?: string;
-  _fetchedAt?: number;
 }
 
 export type SessionListMode = "default" | "graphs" | "sessions_lp";
@@ -90,8 +89,7 @@ async function getSessionsFromServer(
 
   const data = JSON.parse(text);
   if (data?.status === "success" && Array.isArray(data?.sessions)) {
-    const now = Date.now();
-    onPartial?.(data.sessions.map((h: Session) => ({ ...h, _server: base, _fetchedAt: now })));
+    onPartial?.(data.sessions.map((h: Session) => ({ ...h, _server: base })));
   }
   return { ...data, server: base };
 }
@@ -156,14 +154,12 @@ export const fetchSessions = async (
 
     return {
       status: "success",
-      sessions: responses.flatMap((res) => {
-        const now = Date.now();
-        return (Array.isArray(res?.sessions) ? res.sessions : []).map((h: Session) => ({
+      sessions: responses.flatMap((res) =>
+        (Array.isArray(res?.sessions) ? res.sessions : []).map((h: Session) => ({
           ...h,
           _server: h._server ?? res.server ?? "",
-          _fetchedAt: h._fetchedAt ?? now,
-        }));
-      }),
+        })),
+      ),
     };
   } catch (error) {
     const msg = thrownErrorMessage(error);
